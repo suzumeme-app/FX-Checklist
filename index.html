@@ -66,6 +66,12 @@ button,input{font:inherit}button{border:0;border-radius:10px;padding:10px 14px;c
 .vote-note{padding:12px 20px;border-top:1px solid var(--line);font-size:12px;line-height:1.6;color:var(--muted)}
 .kind-btn{display:block;width:100%;text-align:left;padding:14px 16px}.kind-btn b{display:block;font-size:15px}.kind-btn span{display:block;font-size:13px;color:var(--muted);margin-top:3px;line-height:1.5}
 @media(max-width:560px){.verdict{font-size:32px}.verdict.wait{font-size:23px}.seg button{min-width:56px}.vote-row{gap:10px}}
+.fan-row{padding:12px 6px;border-bottom:1px solid var(--line)}.fan-row:last-child{border-bottom:0}.fan-row .label-text{font-weight:700;margin-bottom:8px}
+.fan-seg{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}.fan-seg button{min-height:46px;padding:6px 2px;font-size:13px;font-weight:700;line-height:1.25;background:var(--secondary-bg);color:var(--secondary-text);touch-action:manipulation}.fan-seg button.on.buy{background:var(--buy);color:#fff}.fan-seg button.on.sell{background:var(--sell);color:#fff}.fan-seg button.on.none{background:var(--muted);color:var(--card)}
+.seg button.yes.on{background:var(--good);color:#fff}.seg button.no.on{background:var(--bad);color:#fff}
+.advice{list-style:none;margin:12px 0 0;padding:0;font-size:14px;line-height:1.5}.advice:empty{display:none}.advice li{padding:3px 0 3px 12px;border-left:3px solid var(--line);margin-top:5px}.advice li.stop{border-color:var(--bad);font-weight:700}.advice li.ok{border-color:var(--good)}
+.edit-row.gate-row .ewt-label{display:none!important}
+@media(max-width:560px){.fan-seg{gap:4px}.fan-seg button{font-size:12px}.fan-sheet .score-card{padding:14px 16px}.advice{font-size:13px;margin-top:8px}}
 </style>
 </head>
 <body>
@@ -93,6 +99,7 @@ button,input{font:inherit}button{border:0;border-radius:10px;padding:10px 14px;c
         <div class="score-row" style="align-items:center;min-height:46px"><div id="verdict" class="verdict"></div><div id="verdictDir" class="verdict-dir"></div></div>
         <div id="verdictSub" class="verdict-sub"></div>
       </div>
+      <ul id="advice" class="advice" aria-live="polite"></ul>
       <div class="tug-head"><span style="color:var(--buy)">買い<b id="buyCount">0</b>点</span><span style="color:var(--sell)">売り<b id="sellCount">0</b>点</span></div>
       <div class="tug"><div id="tugBuy" class="b"></div><div id="tugSell" class="s"></div><i></i></div>
       <div id="tfChips" class="tf-chips"></div>
@@ -135,6 +142,7 @@ button,input{font:inherit}button{border:0;border-radius:10px;padding:10px 14px;c
     <div style="display:flex;flex-direction:column;gap:8px">
       <button class="secondary kind-btn" onclick="addList()"><b>チェックリスト</b><span>条件を満たした数で達成・未達成を判定</span></button>
       <button class="secondary kind-btn" onclick="addVoteList()"><b>売買の強さ</b><span>4H〜1Mの根拠に重みをつけて、買い・売りのどちらが強いかを判定</span></button>
+      <button class="secondary kind-btn" onclick="addFanList()"><b>ファン判断</b><span>フィボファンの状態と、MA・チャートパターンの重なりから判定</span></button>
     </div>
     <div class="modal-actions"><button class="secondary" onclick="closeKindModal()">キャンセル</button></div>
   </div>
@@ -200,14 +208,39 @@ function migrateVote(l){
  delete l.trend;l.threshold=EVEN_DEFAULT;l.ver=VOTE_VER
 }
 store.lists.forEach(migrateVote);
+// ファン判断シート。fan=そのファンの向き、state=今の状態、gate=入る前の確認
+const FAN_NAME="ファン判断";
+const FAN_STATES=[["wait","届かず",0,0],["bounce","線で反発",1,1],["break","途中抜け",-1,.5],["end","0.75抜け",-1,1],["done","終わり",0,0]];
+const FAN_TEMPLATE=[["4Hファン",20],["1Hファン",15],["15Mファン",20]];
+const FAN_SUPPORT=[
+ ["MA・帯",20,[["15M・5MのMAの反発・ロールリバーサル",2],["計画帯・Pivotでの反応",1]]],
+ ["1M",25,[["1M50・75の実体での抜け・反発",2],["チャートパターン（完成・ネック）",2]]]
+];
+const FAN_GATES=[["pull","入る向きのファンで0.382以上まで引き付けた（目安0.38〜0.6。ファンに逆張りなら空欄でよい）"],["alive","根拠の線は、まだ一度も実体で抜けられていない"],["end","終点は、目で見てわかる波の終点にある"],["rr","近いTPまでで RR 1:1.5以上ある"]];
+const GATE_NO={pull:["待ち","0.382以上まで引き付けるのを待つ"],alive:["待ち","抜けられた線は「終わり」にして数え直す"],end:["待ち","終点を直してから見直す"],rr:["見送り","RR 1:1.5に届かない"]};
+function isFan(l){return isVote(l)&&l.sub==="fan"}
+function defaultFanItems(){return[
+ ...FAN_TEMPLATE.flatMap(([text,weight])=>[{type:"heading",text,weight},{text:"上昇ファン",points:1,fan:"up",state:null},{text:"下降ファン",points:1,fan:"down",state:null}]),
+ ...FAN_SUPPORT.flatMap(([text,weight,items])=>[{type:"heading",text,weight},...items.map(([t,points])=>({text:t,points,vote:null}))]),
+ {type:"heading",text:"入る前の確認",weight:0,gateHead:true},...FAN_GATES.map(([gate,text])=>({text,points:0,gate,ans:null}))]}
+function newFanList(name){return{id:makeId(),kind:"vote",sub:"fan",ver:VOTE_VER,name,threshold:EVEN_DEFAULT,items:defaultFanItems(),color:TAB_COLORS[store.lists.length%TAB_COLORS.length]}}
+// 項目の票。ファンは向きと状態から売り買いを決める
+function itemVote(it){
+ if(!it.fan)return it.vote?{dir:it.vote,k:1}:null;
+ const st=FAN_STATES.find(x=>x[0]===it.state);if(!st||!st[2])return null;
+ return{dir:(it.fan==="up")===(st[2]>0)?"buy":"sell",k:st[3]}
+}
 // 初回だけ「売買の強さ」シートを追加（既存のリストはそのまま）
-if(!store.voteSeeded){if(!store.lists.some(isVote))store.lists.push(newVoteList(VOTE_NAME));store.voteSeeded=true}
+if(!store.voteSeeded){if(!store.lists.some(l=>isVote(l)&&!isFan(l)))store.lists.push(newVoteList(VOTE_NAME));store.voteSeeded=true}
+if(!store.fanSeeded){if(!store.lists.some(isFan))store.lists.push(newFanList(FAN_NAME));store.fanSeeded=true}
 localStorage.setItem(KEY,JSON.stringify(store));
 function forceOnePoint(){store.lists.forEach(l=>{if(isVote(l))return;l.items.forEach(it=>{if(it.type!=="heading")it.points=1})})}
 forceOnePoint();
 function save(){localStorage.setItem(KEY,JSON.stringify(store))}
 function activeList(){return store.lists.find(l=>l.id===store.activeId)||store.lists[0]}
 let data=activeList();
+const VOTE_NOTE=document.getElementById("voteNote").textContent;
+const FAN_NOTE="届かず＝まだ線に届いていない（宙ぶらりん）。線で反発＝0.382〜0.75にヒゲで触れて実体は手前。途中抜け＝0.382〜0.618を実体で抜けて戻らない。0.75抜け＝トレンド終了とみて逆方向。終わり＝抜けられた後に値を更新し終わった線（使わない）。点数は仮の重みで、勝率ではありません。最後は見送り条件と1Mの根拠を確かめてから決めます。";
 const moonIcon='<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>';
 const sunIcon='<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/>';
 function applyTheme(theme){
@@ -244,30 +277,50 @@ function voteResult(){
  data.items.forEach((it,i)=>{
   if(it.type==="heading"){groups.push({name:it.text,weight:Math.max(0,Number(it.weight)||0),items:[]});return}
   if(!groups.length)groups.push({name:"",weight:10,items:[]});
-  groups[groups.length-1].items.push({...it,i})
+  if(it.gate!==undefined)return;
+  const iv=itemVote(it);groups[groups.length-1].items.push({...it,i,iv,done:it.fan?!!it.state:!!it.vote})
  });
  const used=groups.filter(g=>g.items.length),all=used.reduce((s,g)=>s+g.weight,0);
  let b=0,s=0,total=0,rest=0;
  used.forEach(g=>{
-  const pts=g.items.reduce((a,x)=>a+itemPoints(x),0),sum=d=>pts?g.items.reduce((a,x)=>a+(x.vote===d?itemPoints(x):0),0)/pts:0;
+  // ファンの足は、向きが出ている線だけで持ち点を分ける（片方のファンしかなくても弱めない）
+  g.fan=g.items.some(x=>x.fan);
+  const pts=g.items.reduce((a,x)=>a+(g.fan&&!x.iv?0:itemPoints(x)),0),sum=d=>pts?g.items.reduce((a,x)=>a+(x.iv&&x.iv.dir===d?itemPoints(x)*x.iv.k:0),0)/pts:0;
   g.max=all?g.weight/all*100:0;g.buy=sum("buy")*g.max;g.sell=sum("sell")*g.max;
-  g.voted=g.items.some(x=>x.vote);
+  g.voted=g.items.some(x=>x.done);
   g.dir=Math.abs(g.buy-g.sell)<1e-9?null:g.buy>g.sell?"buy":"sell";
-  b+=g.buy;s+=g.sell;total+=g.items.length;rest+=g.items.filter(x=>!x.vote).length
+  b+=g.buy;s+=g.sell;total+=g.items.length;rest+=g.items.filter(x=>!x.done).length
  });
  const buy=Math.round(b),sell=Math.round(s),diff=Math.abs(buy-sell),even=Math.max(1,Number(data.threshold)||1),lead=diff?(buy>sell?"buy":"sell"):null;
  return{groups:used,total,rest,buy,sell,diff,lead,dir:diff>=even?lead:null,strong:diff>=Math.max(STRONG_DIFF,even)}
 }
 function itemPoints(it){return Math.max(0,it.points===undefined?1:Number(it.points)||0)}
 const DIR={buy:"買い",sell:"売り"};
+function gateStop(){return isFan(data)?data.items.filter(x=>x.gate!==undefined&&x.ans==="no").map(x=>GATE_NO[x.gate]||["待ち",`「${x.text}」がまだ`]):[]}
+// ファン判断シートの助言。[種類, 文]
+function fanAdvice(v){
+ if(!isFan(data)||v.rest===v.total)return[];
+ const out=gateStop().map(x=>["stop",x[1]]);
+ const d=v.dir||v.lead;if(!d)return out;
+ const fans=v.groups.filter(g=>g.fan),same=fans.filter(g=>g.dir===d),opp=fans.filter(g=>g.dir&&g.dir!==d),sup=v.groups.filter(g=>!g.fan&&g.dir===d),w=a=>a.reduce((s,g)=>s+Math.abs(g.buy-g.sell),0);
+ if(!same.length&&!opp.length)out.push(["","ファンの根拠なし。どのファンにも中途半端な位置なら見送り寄り"]);
+ else if(w(opp)>=w(same))out.push(["",`ファンには逆張り（${opp.map(g=>g.name).join("・")}が${DIR[d==="buy"?"sell":"buy"]}）。TPは一段先の線か近い壁まで`]);
+ else if(same.length>1)out.push(["ok",`${same.map(g=>g.name).join("・")}が同じ向き`]);
+ if(!sup.length)out.push(["","線だけでは入らない。MA・チャートパターンの重なりを待つ"]);
+ const un=data.items.filter(x=>x.gate!==undefined&&!x.ans&&!(x.gate==="pull"&&opp.length&&w(opp)>=w(same))).length;if(un)out.push(["",`入る前の確認があと${un}つ`]);
+ else if(!out.some(x=>x[0]==="stop"))out.push(["ok","入る前の確認はそろった"]);
+ return out
+}
 function voteHead(v){
  if(v.rest===v.total)return"判定待ち";
+ const st=gateStop();
+ if(st.length)return(st.some(x=>x[0]==="見送り")?"見送り":"待ち")+(v.dir?`（${DIR[v.dir]}寄り）`:"");
  if(v.dir)return DIR[v.dir]+(v.strong?"が強い":"がやや強い");
  return"互角"
 }
 function voteSub(v){
  if(!v.total)return"";
- if(v.rest===v.total)return"4Hから順に、買い・売りを選んでください";
+ if(v.rest===v.total)return isFan(data)?"4Hから順に、ファンの今の状態を選んでください":"4Hから順に、買い・売りを選んでください";
  const out=[];
  if(v.dir)out.push(`${v.diff}点差`);
  else out.push(v.lead?`${DIR[v.lead]}寄りですが${v.diff}点差です`:"買いと売りが同点です");
@@ -283,21 +336,34 @@ function renderVote(){
  const v=voteResult(),$=id=>document.getElementById(id);
  $("verdict").textContent=voteHead(v);$("verdict").className="verdict"+(v.dir?"":" wait");$("verdict").style.color=v.dir?`var(--${v.dir})`:"";
  $("verdictDir").hidden=true;
- $("verdictSub").textContent=voteSub(v);$("buyCount").textContent=v.buy;$("sellCount").textContent=v.sell;
+ $("verdictSub").textContent=voteSub(v);
+ const fan=isFan(data);document.body.classList.toggle("fan-sheet",fan);$("advice").innerHTML="";
+ fanAdvice(v).forEach(([c,t])=>{const li=document.createElement("li");li.className=c;li.textContent=t;$("advice").appendChild(li)});
+ if(gateStop().length)$("verdict").className="verdict wait";$("buyCount").textContent=v.buy;$("sellCount").textContent=v.sell;
  $("tugBuy").style.width=v.buy+"%";$("tugSell").style.width=v.sell+"%";
  $("count").textContent=v.total+"項目";
  const chips=$("tfChips");chips.innerHTML="";
  v.groups.forEach(g=>{
   if(!g.name)return;
   const c=document.createElement("div"),m=document.createElement("b");
-  c.className="tf-chip "+(g.dir||"");c.textContent=g.name;m.textContent=g.dir?DIR[g.dir]:g.voted?"互角":"―";c.appendChild(m);chips.appendChild(c)
+  c.className="tf-chip "+(g.dir||"");c.textContent=g.name.replace(/ファン$/,"");m.textContent=g.dir?DIR[g.dir]:g.voted?"互角":"―";c.appendChild(m);chips.appendChild(c)
  });
  const box=$("items");box.innerHTML="";
  if(!v.total){const e=document.createElement("div");e.className="empty";e.textContent="設定の「項目を編集」から項目を追加してください";box.appendChild(e)}
  v.groups.forEach(g=>{
   if(g.name){const h=document.createElement("div"),w=document.createElement("span");h.className="heading vote-heading";h.textContent=g.name;w.textContent=`持ち点 ${Math.round(g.max)}`;h.appendChild(w);box.appendChild(h)}
   g.items.forEach(it=>{
-   const row=document.createElement("div");row.className="vote-row";
+   const row=document.createElement("div");
+   if(it.fan){
+    row.className="fan-row";row.innerHTML='<div class="label-text"></div><div class="fan-seg"></div>';row.querySelector(".label-text").textContent=it.text;
+    FAN_STATES.forEach(([k,label])=>{
+     const b=document.createElement("button"),on=it.state===k,iv=itemVote({fan:it.fan,state:k});
+     b.type="button";b.className=(iv?iv.dir:"none")+(on?" on":"");b.textContent=label;b.setAttribute("aria-pressed",on);b.setAttribute("aria-label",`${g.name} ${it.text}：${label}`);
+     b.onclick=()=>{const x=data.items[it.i];x.state=x.state===k?null:k;save();renderVote()};row.querySelector(".fan-seg").appendChild(b)
+    });
+    box.appendChild(row);return
+   }
+   row.className="vote-row";
    row.innerHTML='<div class="label"><div class="label-text"></div></div><div class="seg"></div>';
    row.querySelector(".label-text").textContent=it.text;
    ["buy","sell"].forEach(d=>{
@@ -307,6 +373,17 @@ function renderVote(){
    });
    box.appendChild(row)
   })
+ });
+ data.items.forEach((it,i)=>{
+  if(it.gateHead){const h=document.createElement("div");h.className="heading vote-heading";h.textContent=it.text;box.appendChild(h)}
+  if(it.gate===undefined)return;
+  const row=document.createElement("div");row.className="vote-row";
+  row.innerHTML='<div class="label"><div class="label-text"></div></div><div class="seg"></div>';row.querySelector(".label-text").textContent=it.text;
+  [["yes","はい"],["no","いいえ"]].forEach(([k,label])=>{
+   const b=document.createElement("button"),on=it.ans===k;b.type="button";b.className=k+(on?" on":"");b.textContent=label;b.setAttribute("aria-pressed",on);b.setAttribute("aria-label",`${it.text}：${label}`);
+   b.onclick=()=>{const x=data.items[i];x.ans=x.ans===k?null:k;save();renderVote()};row.querySelector(".seg").appendChild(b)
+  });
+  box.appendChild(row)
  })
 }
 // 同じボタンをもう一度押すと取り消し
@@ -315,9 +392,10 @@ function voteText(){
  const v=voteResult(),lines=[`${voteHead(v)}（買い${v.buy}点 / 売り${v.sell}点）`];
  v.groups.forEach(g=>{
   if(!g.voted)return;
-  const part=d=>{const t=g.items.filter(x=>x.vote===d).map(x=>x.text).join("、");return t?`${DIR[d]}：${t}`:""};
-  lines.push("\u3000 "+(g.name?g.name+"―":"")+[part("buy"),part("sell")].filter(Boolean).join(" ／ "))
+  const part=d=>{const t=g.items.filter(x=>x.iv&&x.iv.dir===d).map(x=>x.fan?`${x.text}が${FAN_STATES.find(f=>f[0]===x.state)[1]}`:x.text).join("、");return t?`${DIR[d]}：${t}`:""};
+  lines.push("\u3000 "+(g.name?g.name+"―":"")+([part("buy"),part("sell")].filter(Boolean).join(" ／ ")||"向きなし"))
  });
+ fanAdvice(v).forEach(x=>lines.push("・"+x[1]));
  return lines.join("\n")
 }
 function render(){
@@ -325,7 +403,9 @@ function render(){
  applyListColor();
  const vote=isVote(data);
  document.getElementById("voteCard").hidden=!vote;document.getElementById("checkCard").hidden=vote;document.getElementById("voteNote").hidden=!vote;
- document.getElementById("sectionTitle").textContent=vote?"買い・売りの根拠":"エントリー条件";
+ document.getElementById("sectionTitle").textContent=isFan(data)?"ファンの状態と重なり":vote?"買い・売りの根拠":"エントリー条件";
+ document.body.classList.toggle("fan-sheet",isFan(data));
+ document.getElementById("voteNote").textContent=isFan(data)?FAN_NOTE:VOTE_NOTE;
  if(vote){renderVote();return}
  const box=document.getElementById("items");box.innerHTML="";
  data.items.forEach((it,i)=>{
@@ -434,7 +514,12 @@ function closeKindModal(){document.getElementById("kindModalBg").classList.remov
 document.getElementById("kindModalBg").addEventListener("click",e=>{if(e.target.id==="kindModalBg")closeKindModal()});
 function addVoteList(){
  closeKindModal();
- const n=store.lists.filter(isVote).length+1,l=newVoteList(VOTE_NAME+(n>1?n:""));
+ const n=store.lists.filter(l=>isVote(l)&&!isFan(l)).length+1,l=newVoteList(VOTE_NAME+(n>1?n:""));
+ store.lists.push(l);store.activeId=l.id;save();data=activeList();render()
+}
+function addFanList(){
+ closeKindModal();
+ const n=store.lists.filter(isFan).length+1,l=newFanList(FAN_NAME+(n>1?n:""));
  store.lists.push(l);store.activeId=l.id;save();data=activeList();render()
 }
 function addList(){
@@ -454,7 +539,7 @@ function deleteCurrentList(){
  store.activeId=store.lists[Math.max(0,idx-1)].id;
  save();data=activeList();closeSettings();render()
 }
-function clearChecks(){if(isVote(data)){data.items.forEach(x=>{if(x.type!=="heading")x.vote=null});save();render();return}data.items.forEach(x=>x.checked=false);save();render()}
+function clearChecks(){if(isVote(data)){data.items.forEach(x=>{if(x.type==="heading")return;if(x.fan)x.state=null;else if(x.gate!==undefined)x.ans=null;else x.vote=null});save();render();return}data.items.forEach(x=>x.checked=false);save();render()}
 function copyResult(){
  if(isVote(data)){copyText(voteText());return}
  const realItems=data.items.filter(x=>x.type!=="heading");
@@ -536,7 +621,7 @@ function openSettings(){
  document.getElementById("thresholdHint").textContent=vote?`買いと売りの差がこの点数より小さいと「互角」、${STRONG_DIFF}点以上で「強い」と出します。時間足の「重み」は大きいほど判定に効き、項目の「比重」は同じ時間足の中での大きさです。`:"この点数以上で「達成」と判定します。";
  const wrap=document.getElementById("editItems");wrap.innerHTML="";
  data.items.forEach((it)=>{if(it.type==="heading")addEditHeading(it);else addEditItem(it)});
- const others=store.lists.filter(l=>l.id!==data.id&&isVote(l)===vote),sel=document.getElementById("copyListSelect");
+ const others=store.lists.filter(l=>l.id!==data.id&&isVote(l)===vote&&isFan(l)===isFan(data)),sel=document.getElementById("copyListSelect");
  sel.innerHTML='<option value="">複製元のリストを選択…</option>';
  others.forEach(l=>{const o=document.createElement("option");o.value=l.id;o.textContent=l.name||"無題";sel.appendChild(o)});
  document.getElementById("copyListBtn").style.display=others.length?"":"none";
@@ -553,7 +638,7 @@ function copyFromList(id){
  const wrap=document.getElementById("editItems");
  if(wrap.querySelector(".edit-row")&&!confirm(`「${src.name||"無題"}」の内容で現在の項目を置き換えますか？（保存するまで確定しません）`)){sel.value="";return}
  wrap.innerHTML="";
- src.items.forEach(it=>{if(it.type==="heading")addEditHeading({text:it.text,required:it.required,weight:it.weight});else addEditItem({text:it.text,points:it.points,checked:false})});
+ src.items.forEach(it=>{if(it.type==="heading")addEditHeading({text:it.text,required:it.required,weight:it.weight,gateHead:it.gateHead});else addEditItem({text:it.text,points:it.points,checked:false,fan:it.fan,gate:it.gate})});
  document.getElementById("thresholdInput").value=src.threshold;
  renderColorPalette(src.color||TAB_COLORS[0]);
  sel.value="";toggleCopySelect(false)
@@ -614,23 +699,28 @@ function addEditItem(it={text:"新しい条件",points:1,checked:false}){
  const wrap=document.getElementById("editItems"),row=document.createElement("div");row.className="edit-row";row.dataset.kind="item";
  row.innerHTML=`<span class="drag-handle">⠿</span><input class="etext" type="text"><label class="ewt-label">比重<input class="ewt" type="number" min="0" step="1"></label><button class="icon" type="button">削除</button>`;
  row.querySelector(".etext").value=it.text;row.querySelector(".ewt").value=itemPoints(it);row.dataset.vote=it.vote||"";
+ if(it.fan)row.dataset.meta=JSON.stringify({fan:it.fan,state:it.state||null});
+ if(it.gate!==undefined){row.dataset.meta=JSON.stringify({gate:it.gate,ans:it.ans||null});row.classList.add("gate-row")}
  row.querySelector("button").onclick=()=>row.remove();
  attachDrag(row,wrap);wrap.appendChild(row)
 }
 function addEditHeading(it={text:"新しいジャンル"}){
  const wrap=document.getElementById("editItems"),row=document.createElement("div");row.className="edit-row heading-row";row.dataset.kind="heading";
  row.innerHTML=`<span class="drag-handle">⠿</span><input class="etext" type="text" placeholder="ジャンル名"><label class="req-label"><input class="ereq" type="checkbox">必須</label><label class="ewt-label">重み<input class="ewt" type="number" min="0" step="1"></label><button class="icon" type="button">削除</button>`;
- row.querySelector(".etext").value=it.text;row.querySelector(".ereq").checked=!!it.required;row.querySelector(".ewt").value=it.weight===undefined?10:it.weight;
+ row.querySelector(".etext").value=it.text;row.querySelector(".ereq").checked=!!it.required;row.querySelector(".ewt").value=it.weight===undefined?10:it.weight;if(it.gateHead){row.dataset.gate="1";row.classList.add("gate-row")}
  row.querySelector("button").onclick=()=>row.remove();
  attachDrag(row,wrap);wrap.appendChild(row)
 }
 let dragRow=null;
 function clearDragOver(){document.querySelectorAll(".edit-row").forEach(r=>r.classList.remove("drag-over-top","drag-over-bottom"))}
 function saveSettings(){
- const rows=[...document.querySelectorAll(".edit-row")],items=[];
+ const rows=[...document.querySelectorAll(".edit-row")],items=[];let inGate=false;
  rows.forEach((r)=>{
   const text=r.querySelector(".etext").value.trim();if(!text)return;
-  if(r.dataset.kind==="heading"){const h={type:"heading",text};if(r.querySelector(".ereq").checked)h.required=true;if(isVote(data))h.weight=Math.max(0,Number(r.querySelector(".ewt").value)||0);items.push(h);return}
+  if(r.dataset.kind==="heading"){const h={type:"heading",text};if(r.querySelector(".ereq").checked)h.required=true;if(isVote(data))h.weight=Math.max(0,Number(r.querySelector(".ewt").value)||0);inGate=r.dataset.gate==="1";if(inGate)h.gateHead=true;items.push(h);return}
+  const meta=r.dataset.meta?JSON.parse(r.dataset.meta):null;
+  if(meta){const x={text,points:Math.max(0,Number(r.querySelector(".ewt").value)||0),...meta};items.push(x);return}
+  if(inGate){items.push({text,points:0,gate:"",ans:null});return}
   items.push(isVote(data)?{text,points:Math.max(0,Number(r.querySelector(".ewt").value)||0),vote:r.dataset.vote||null}:{text,points:1,checked:false})
  });
  const old=data.items.filter(x=>x.type!=="heading");
@@ -683,13 +773,13 @@ function importData(event){
    const parsed=JSON.parse(reader.result);
    if(parsed&&Array.isArray(parsed.lists)&&parsed.lists.length){
     if(!confirm("これは全リストのバックアップファイルです。現在のすべてのリストを置き換えて読み込みますか？"))throw new Error("cancelled");
-    store=parsed;store.voteSeeded=true;store.lists.forEach(migrateVote);
+    store=parsed;store.voteSeeded=true;store.fanSeeded=true;store.lists.forEach(migrateVote);
     if(!store.activeId||!store.lists.find(l=>l.id===store.activeId))store.activeId=store.lists[0].id;
    }else if(parsed&&Array.isArray(parsed.items)){
     // 単一リスト形式のインポートは、現在表示中のリストの中身を上書き
     data.threshold=parsed.threshold||0;
     data.items=parsed.items;
-    if(isVote(parsed)){data.kind="vote";data.ver=parsed.ver;migrateVote(data)}else{delete data.kind;delete data.ver}
+    if(isVote(parsed)){data.kind="vote";data.ver=parsed.ver;if(parsed.sub)data.sub=parsed.sub;else delete data.sub;migrateVote(data)}else{delete data.kind;delete data.ver;delete data.sub}
     if(parsed.name)data.name=parsed.name;
     if(parsed.color)data.color=parsed.color;
    }else{
