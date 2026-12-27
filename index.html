@@ -50,6 +50,22 @@ button,input{font:inherit}button{border:0;border-radius:10px;padding:10px 14px;c
 .edit-row.shifting{transition:transform .15s}
 .badge-req{display:inline-block;margin-left:8px;padding:1px 8px;border-radius:99px;background:var(--list-accent);color:#fff;font-size:11px;font-weight:800;letter-spacing:0;vertical-align:1px}
 .req-label{display:flex;align-items:center;gap:5px;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer;flex:0 0 auto}.req-label input{width:18px;height:18px;accent-color:var(--list-accent);margin:0}
+[hidden]{display:none!important}
+:root{--buy:#d14343;--sell:#2f6fed}
+.verdict{font-size:36px;font-weight:850;line-height:1.1}.verdict.wait{color:var(--muted);font-size:26px}
+.verdict-dir{flex:0 0 auto;padding:8px 18px;border-radius:12px;color:#fff;font-size:20px;font-weight:800}.verdict-dir.buy{background:var(--buy)}.verdict-dir.sell{background:var(--sell)}
+.verdict-sub{margin-top:8px;font-size:14px;color:var(--muted);min-height:1.5em;line-height:1.5}
+.tug-head{display:flex;justify-content:space-between;margin-top:12px;font-size:14px;font-weight:800}.tug-head b{font-size:20px;margin:0 3px}
+.tug{position:relative;height:12px;margin-top:6px;background:var(--secondary-bg);border-radius:99px;overflow:hidden}.tug div{position:absolute;top:0;bottom:0;width:0;transition:width .2s}.tug .b{left:0;background:var(--buy)}.tug .s{right:0;background:var(--sell)}.tug i{position:absolute;left:50%;top:0;bottom:0;width:2px;margin-left:-1px;background:var(--text)}
+.vote-row{display:flex;align-items:center;gap:12px;padding:10px 6px;border-bottom:1px solid var(--line)}.vote-row:last-child{border-bottom:0}
+.seg{display:flex;gap:6px;flex:0 0 auto}.seg button{min-width:62px;min-height:44px;padding:8px 10px;font-size:15px;font-weight:700;background:var(--secondary-bg);color:var(--secondary-text);touch-action:manipulation}.seg button.buy.on{background:var(--buy);color:#fff}.seg button.sell.on{background:var(--sell);color:#fff}
+.vote-edit .req-label{display:none}.ewt-label{display:none;align-items:center;gap:5px;font-size:13px;font-weight:700;white-space:nowrap;flex:0 0 auto}.vote-edit .ewt-label{display:flex}
+@media(max-width:560px){.vote-edit .edit-row:not(.heading-row){flex-wrap:wrap}.vote-edit .edit-row:not(.heading-row) .etext{flex:1 1 calc(100% - 50px);width:auto}.vote-edit .ewt-label{margin-left:auto}}
+.tf-chips{display:grid;grid-template-columns:repeat(auto-fit,minmax(54px,1fr));gap:6px;margin-top:12px}.tf-chip{border-radius:10px;padding:6px 2px;text-align:center;font-size:12px;font-weight:700;line-height:1.35;background:var(--secondary-bg);color:var(--secondary-text);overflow:hidden;white-space:nowrap;text-overflow:ellipsis;min-width:0}.tf-chip b{display:block;font-size:14px}.tf-chip.buy{background:var(--buy);color:#fff}.tf-chip.sell{background:var(--sell);color:#fff}
+.vote-heading{display:flex;justify-content:space-between;align-items:baseline;gap:10px;font-size:16px;padding-top:20px}.vote-heading span{font-size:12px;font-weight:700;color:var(--muted)}
+.vote-note{padding:12px 20px;border-top:1px solid var(--line);font-size:12px;line-height:1.6;color:var(--muted)}
+.kind-btn{display:block;width:100%;text-align:left;padding:14px 16px}.kind-btn b{display:block;font-size:15px}.kind-btn span{display:block;font-size:13px;color:var(--muted);margin-top:3px;line-height:1.5}
+@media(max-width:560px){.verdict{font-size:32px}.verdict.wait{font-size:23px}.seg button{min-width:56px}.vote-row{gap:10px}}
 </style>
 </head>
 <body>
@@ -72,17 +88,29 @@ button,input{font:inherit}button{border:0;border-radius:10px;padding:10px 14px;c
   <div id="tabbar" class="tabbar"></div>
 
   <div class="score-card">
+    <div id="voteCard" hidden>
+      <div aria-live="polite">
+        <div class="score-row" style="align-items:center;min-height:46px"><div id="verdict" class="verdict"></div><div id="verdictDir" class="verdict-dir"></div></div>
+        <div id="verdictSub" class="verdict-sub"></div>
+      </div>
+      <div class="tug-head"><span style="color:var(--buy)">買い<b id="buyCount">0</b>点</span><span style="color:var(--sell)">売り<b id="sellCount">0</b>点</span></div>
+      <div class="tug"><div id="tugBuy" class="b"></div><div id="tugSell" class="s"></div><i></i></div>
+      <div id="tfChips" class="tf-chips"></div>
+    </div>
+    <div id="checkCard">
     <div class="score-row">
       <div><div class="score"><span id="score">0</span><small> / <span id="max">0</span>点</small></div></div>
       <div id="status" class="status bad">未達成</div>
     </div>
     <div class="bar"><div id="bar"></div></div>
     <div class="meta"><span>合格ライン <strong id="threshold">0</strong>点</span><span>残り <strong id="remaining">0</strong>点</span></div>
+    </div>
   </div>
 
   <div class="section">
-    <div class="section-head"><h2>エントリー条件</h2><span id="count" class="sub"></span></div>
+    <div class="section-head"><h2 id="sectionTitle">エントリー条件</h2><span id="count" class="sub"></span></div>
     <div id="items" class="items"></div>
+    <div id="voteNote" class="vote-note" hidden>懸念は反対側の根拠として入れます。判断がつかない項目は空欄のままにします。ここで出るのは方向の強さだけです。入るかは、見送り条件・1Mの根拠・RR 1:1.5以上を確かめてから決めます。</div>
     <div class="actions">
       <button class="secondary" onclick="clearChecks()"><svg class="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>リセット</button>
       <button id="copyBtn" class="primary" onclick="copyResult()"><svg id="copyIcon" class="menu-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg><span id="copyLabel">結果をコピー</span></button>
@@ -101,13 +129,24 @@ button,input{font:inherit}button{border:0;border-radius:10px;padding:10px 14px;c
   </div>
 </div>
 
+<div id="kindModalBg" class="modal-bg">
+  <div class="modal" style="width:min(400px,100%)">
+    <h2>追加するシート</h2>
+    <div style="display:flex;flex-direction:column;gap:8px">
+      <button class="secondary kind-btn" onclick="addList()"><b>チェックリスト</b><span>条件を満たした数で達成・未達成を判定</span></button>
+      <button class="secondary kind-btn" onclick="addVoteList()"><b>売買の強さ</b><span>4H〜1Mの根拠に重みをつけて、買い・売りのどちらが強いかを判定</span></button>
+    </div>
+    <div class="modal-actions"><button class="secondary" onclick="closeKindModal()">キャンセル</button></div>
+  </div>
+</div>
+
 <div id="modalBg" class="modal-bg">
-  <div class="modal">
-    <div class="modal-head"><h2>チェック項目を編集</h2><button id="copyListBtn" class="secondary" type="button" style="padding:7px 12px;font-size:13px;white-space:nowrap" onclick="toggleCopySelect()">既存リストを複製</button></div>
+  <div class="modal" id="editModal">
+    <div class="modal-head"><h2>項目を編集</h2><button id="copyListBtn" class="secondary" type="button" style="padding:7px 12px;font-size:13px;white-space:nowrap" onclick="toggleCopySelect()">既存リストを複製</button></div>
     <div id="copyRow" class="field" style="display:none"><select id="copyListSelect" class="list-name-input" onchange="copyFromList(this.value)"></select></div>
     <div class="field"><label>リスト名</label><input id="listNameInput" type="text" class="list-name-input"></div>
     <div class="field"><label>タブの色</label><div id="colorPalette" class="color-palette"></div></div>
-    <div class="field"><label>合格ライン</label><div class="th-row"><input id="thresholdInput" type="number" min="0" step="1"><span id="itemCountHint" class="th-count"></span></div><div class="hint">この点数以上で「達成」と判定します。</div></div>
+    <div class="field"><label id="thresholdLabel">合格ライン</label><div class="th-row"><input id="thresholdInput" type="number" min="0" step="1"><span id="itemCountHint" class="th-count"></span></div><div class="hint" id="thresholdHint">この点数以上で「達成」と判定します。</div></div>
     <div class="field"><label>項目</label><div id="editItems"></div><div style="display:flex;gap:8px"><button class="secondary" onclick="addEditItem()">＋ 項目を追加</button><button class="secondary" onclick="addEditHeading()">＋ ジャンルを追加</button></div></div>
     <button id="deleteListBtn" class="delete-list-btn" onclick="deleteCurrentList()">このリストを削除</button>
     <div class="modal-actions"><button class="secondary" onclick="closeSettings()">キャンセル</button><button class="primary" onclick="saveSettings()">保存</button></div>
@@ -138,7 +177,33 @@ function load(){
  return{lists:[{id,name:"デフォルト",threshold:7,items:defaultItems()}],activeId:id}
 }
 let store=load();
-function forceOnePoint(){store.lists.forEach(l=>l.items.forEach(it=>{if(it.type!=="heading")it.points=1}))}
+function isVote(l){return !!l&&l.kind==="vote"}
+// 時間足ごとの重みと項目。pointsは同じ時間足の中での比重
+const VOTE_TEMPLATE=[
+ ["4H",30,[["MAの並びと価格の位置",1],["意識MAの反発・ロールリバーサル",2],["高値・安値の切り上げ／切り下げ",1],["チャートパターン（ダブルトップなど）",1]]],
+ ["1H",25,[["MAの並びと価格の位置",1],["意識MAの反発・ロールリバーサル",2],["高値・安値の切り上げ／切り下げ",1],["MAでの長いヒゲ・ピンバー",1]]],
+ ["15M",20,[["MAの並びと価格の位置",1],["意識MAの反発・ロールリバーサル",2],["チャートパターン（三尊・ダブルトップなど）",1],["日足Pivotでの反応",1]]],
+ ["5M",15,[["MAの並びと価格の位置",1],["意識MAの反発・ロールリバーサル",2],["ダウ（ZigZagの高値・安値）",1],["チャートパターン（三尊・ダブルトップなど）",1]]],
+ ["1M",10,[["意識MAの反発・実体での抜け",2],["MAと同じ価格の直近高安・Pでの反応",1],["チャートパターン・MAネック",1],["ローソク足の勢いの変化",1]]]
+];
+const VOTE_NAME="売買の強さ",VOTE_VER=2,EVEN_DEFAULT=10,STRONG_DIFF=40;
+const OLD_VOTE_ITEMS=["エントリー足の流れ","移動平均線の向き","直近の高値・安値の更新","サポート・レジスタンスでの反応","ローソク足の形","チャートパターン","オシレーター（RSIなど）"];
+function defaultVoteItems(){return VOTE_TEMPLATE.flatMap(([text,weight,items])=>[{type:"heading",text,weight},...items.map(([t,points])=>({text:t,points,vote:null}))])}
+function newVoteList(name){return{id:makeId(),kind:"vote",ver:VOTE_VER,name,threshold:EVEN_DEFAULT,items:defaultVoteItems(),color:TAB_COLORS[store.lists.length%TAB_COLORS.length]}}
+// 前の「売買多数決」シートを新しい形に移す。項目を書き換えていた場合は、その項目を残す
+function migrateVote(l){
+ if(!isVote(l)||l.ver===VOTE_VER)return;
+ const texts=l.items.filter(x=>x.type!=="heading").map(x=>x.text);
+ if(texts.join("\n")===OLD_VOTE_ITEMS.join("\n"))l.items=defaultVoteItems();
+ else l.items.forEach(x=>{if(x.type==="heading"){if(x.weight===undefined)x.weight=10}else if(!x.points)x.points=1});
+ if(/^売買多数決\d*$/.test(l.name))l.name=l.name.replace("売買多数決",VOTE_NAME);
+ delete l.trend;l.threshold=EVEN_DEFAULT;l.ver=VOTE_VER
+}
+store.lists.forEach(migrateVote);
+// 初回だけ「売買の強さ」シートを追加（既存のリストはそのまま）
+if(!store.voteSeeded){if(!store.lists.some(isVote))store.lists.push(newVoteList(VOTE_NAME));store.voteSeeded=true}
+localStorage.setItem(KEY,JSON.stringify(store));
+function forceOnePoint(){store.lists.forEach(l=>{if(isVote(l))return;l.items.forEach(it=>{if(it.type!=="heading")it.points=1})})}
 forceOnePoint();
 function save(){localStorage.setItem(KEY,JSON.stringify(store))}
 function activeList(){return store.lists.find(l=>l.id===store.activeId)||store.lists[0]}
@@ -173,9 +238,95 @@ function applyListColor(){
  root.style.setProperty("--list-accent",c);
  root.style.setProperty("--accent",c)
 }
+// 時間足ごとに持ち点（重み）を項目の比重で分け、買い・売りそれぞれに足す。全体は100点満点
+function voteResult(){
+ const groups=[];
+ data.items.forEach((it,i)=>{
+  if(it.type==="heading"){groups.push({name:it.text,weight:Math.max(0,Number(it.weight)||0),items:[]});return}
+  if(!groups.length)groups.push({name:"",weight:10,items:[]});
+  groups[groups.length-1].items.push({...it,i})
+ });
+ const used=groups.filter(g=>g.items.length),all=used.reduce((s,g)=>s+g.weight,0);
+ let b=0,s=0,total=0,rest=0;
+ used.forEach(g=>{
+  const pts=g.items.reduce((a,x)=>a+itemPoints(x),0),sum=d=>pts?g.items.reduce((a,x)=>a+(x.vote===d?itemPoints(x):0),0)/pts:0;
+  g.max=all?g.weight/all*100:0;g.buy=sum("buy")*g.max;g.sell=sum("sell")*g.max;
+  g.voted=g.items.some(x=>x.vote);
+  g.dir=Math.abs(g.buy-g.sell)<1e-9?null:g.buy>g.sell?"buy":"sell";
+  b+=g.buy;s+=g.sell;total+=g.items.length;rest+=g.items.filter(x=>!x.vote).length
+ });
+ const buy=Math.round(b),sell=Math.round(s),diff=Math.abs(buy-sell),even=Math.max(1,Number(data.threshold)||1),lead=diff?(buy>sell?"buy":"sell"):null;
+ return{groups:used,total,rest,buy,sell,diff,lead,dir:diff>=even?lead:null,strong:diff>=Math.max(STRONG_DIFF,even)}
+}
+function itemPoints(it){return Math.max(0,it.points===undefined?1:Number(it.points)||0)}
+const DIR={buy:"買い",sell:"売り"};
+function voteHead(v){
+ if(v.rest===v.total)return"判定待ち";
+ if(v.dir)return DIR[v.dir]+(v.strong?"が強い":"がやや強い");
+ return"互角"
+}
+function voteSub(v){
+ if(!v.total)return"";
+ if(v.rest===v.total)return"4Hから順に、買い・売りを選んでください";
+ const out=[];
+ if(v.dir)out.push(`${v.diff}点差`);
+ else out.push(v.lead?`${DIR[v.lead]}寄りですが${v.diff}点差です`:"買いと売りが同点です");
+ const m1=v.groups.find(g=>/^(1M|M1|1分足?)$/i.test(g.name.trim()));
+ if(v.dir&&m1){
+  if(!m1.voted)out.push("1Mはまだ未入力");
+  else if(m1.dir!==v.dir)out.push(m1.dir?`1Mは${DIR[m1.dir]}なので、1Mの根拠が揃うまで待ち`:"1Mは互角なので、1Mの根拠が揃うまで待ち")
+ }
+ if(v.rest)out.push(`空欄 ${v.rest}`);
+ return out.join("・")
+}
+function renderVote(){
+ const v=voteResult(),$=id=>document.getElementById(id);
+ $("verdict").textContent=voteHead(v);$("verdict").className="verdict"+(v.dir?"":" wait");$("verdict").style.color=v.dir?`var(--${v.dir})`:"";
+ $("verdictDir").hidden=true;
+ $("verdictSub").textContent=voteSub(v);$("buyCount").textContent=v.buy;$("sellCount").textContent=v.sell;
+ $("tugBuy").style.width=v.buy+"%";$("tugSell").style.width=v.sell+"%";
+ $("count").textContent=v.total+"項目";
+ const chips=$("tfChips");chips.innerHTML="";
+ v.groups.forEach(g=>{
+  if(!g.name)return;
+  const c=document.createElement("div"),m=document.createElement("b");
+  c.className="tf-chip "+(g.dir||"");c.textContent=g.name;m.textContent=g.dir?DIR[g.dir]:g.voted?"互角":"―";c.appendChild(m);chips.appendChild(c)
+ });
+ const box=$("items");box.innerHTML="";
+ if(!v.total){const e=document.createElement("div");e.className="empty";e.textContent="設定の「項目を編集」から項目を追加してください";box.appendChild(e)}
+ v.groups.forEach(g=>{
+  if(g.name){const h=document.createElement("div"),w=document.createElement("span");h.className="heading vote-heading";h.textContent=g.name;w.textContent=`持ち点 ${Math.round(g.max)}`;h.appendChild(w);box.appendChild(h)}
+  g.items.forEach(it=>{
+   const row=document.createElement("div");row.className="vote-row";
+   row.innerHTML='<div class="label"><div class="label-text"></div></div><div class="seg"></div>';
+   row.querySelector(".label-text").textContent=it.text;
+   ["buy","sell"].forEach(d=>{
+    const b=document.createElement("button"),on=it.vote===d;
+    b.type="button";b.className=d+(on?" on":"");b.textContent=DIR[d];b.setAttribute("aria-pressed",on);b.setAttribute("aria-label",`${g.name} ${it.text}：${DIR[d]}`);
+    b.onclick=()=>setVote(it.i,d);row.querySelector(".seg").appendChild(b)
+   });
+   box.appendChild(row)
+  })
+ })
+}
+// 同じボタンをもう一度押すと取り消し
+function setVote(i,d){const it=data.items[i];it.vote=it.vote===d?null:d;save();renderVote()}
+function voteText(){
+ const v=voteResult(),lines=[`${voteHead(v)}（買い${v.buy}点 / 売り${v.sell}点）`];
+ v.groups.forEach(g=>{
+  if(!g.voted)return;
+  const part=d=>{const t=g.items.filter(x=>x.vote===d).map(x=>x.text).join("、");return t?`${DIR[d]}：${t}`:""};
+  lines.push("\u3000 "+(g.name?g.name+"―":"")+[part("buy"),part("sell")].filter(Boolean).join(" ／ "))
+ });
+ return lines.join("\n")
+}
 function render(){
  renderTabs();
  applyListColor();
+ const vote=isVote(data);
+ document.getElementById("voteCard").hidden=!vote;document.getElementById("checkCard").hidden=vote;document.getElementById("voteNote").hidden=!vote;
+ document.getElementById("sectionTitle").textContent=vote?"買い・売りの根拠":"エントリー条件";
+ if(vote){renderVote();return}
  const box=document.getElementById("items");box.innerHTML="";
  data.items.forEach((it,i)=>{
   if(it.type==="heading"){
@@ -205,7 +356,7 @@ function renderTabs(){
  const addBtn=document.createElement("button");
  addBtn.className="tab-add";addBtn.type="button";addBtn.title="リストを追加";
  addBtn.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>';
- addBtn.onclick=addList;
+ addBtn.onclick=()=>document.getElementById("kindModalBg").classList.add("open");
  bar.appendChild(addBtn)
 }
 let suppressClickUntil=0;
@@ -279,7 +430,15 @@ function switchList(id){
  if(id===store.activeId)return;
  store.activeId=id;save();data=activeList();render()
 }
+function closeKindModal(){document.getElementById("kindModalBg").classList.remove("open")}
+document.getElementById("kindModalBg").addEventListener("click",e=>{if(e.target.id==="kindModalBg")closeKindModal()});
+function addVoteList(){
+ closeKindModal();
+ const n=store.lists.filter(isVote).length+1,l=newVoteList(VOTE_NAME+(n>1?n:""));
+ store.lists.push(l);store.activeId=l.id;save();data=activeList();render()
+}
 function addList(){
+ closeKindModal();
  const id=makeId();
  const n=store.lists.length+1;
  const color=TAB_COLORS[store.lists.length%TAB_COLORS.length];
@@ -295,8 +454,9 @@ function deleteCurrentList(){
  store.activeId=store.lists[Math.max(0,idx-1)].id;
  save();data=activeList();closeSettings();render()
 }
-function clearChecks(){data.items.forEach(x=>x.checked=false);save();render()}
+function clearChecks(){if(isVote(data)){data.items.forEach(x=>{if(x.type!=="heading")x.vote=null});save();render();return}data.items.forEach(x=>x.checked=false);save();render()}
 function copyResult(){
+ if(isVote(data)){copyText(voteText());return}
  const realItems=data.items.filter(x=>x.type!=="heading");
  const score=realItems.reduce((s,x)=>s+(x.checked?Number(x.points):0),0);
  const max=realItems.reduce((s,x)=>s+Number(x.points),0);
@@ -317,7 +477,9 @@ function copyResult(){
   if(it.checked)bucket.push(it.text)
  });
  flush();
- const text=lines.join("\n");
+ copyText(lines.join("\n"))
+}
+function copyText(text){
  if(navigator.clipboard&&navigator.clipboard.writeText){
   navigator.clipboard.writeText(text).then(showCopyFeedback).catch(()=>{fallbackCopy(text);showCopyFeedback()})
  }else{
@@ -366,9 +528,15 @@ function openSettings(){
  closeMenu();
  document.getElementById("listNameInput").value=data.name||"";
  renderColorPalette(data.color||TAB_COLORS[0]);
- document.getElementById("thresholdInput").value=data.threshold;const wrap=document.getElementById("editItems");wrap.innerHTML="";
+ document.getElementById("thresholdInput").value=data.threshold;
+ const vote=isVote(data);
+ document.getElementById("editModal").classList.toggle("vote-edit",vote);
+ document.getElementById("thresholdInput").min=vote?1:0;
+ document.getElementById("thresholdLabel").textContent=vote?"互角とみなす差":"合格ライン";
+ document.getElementById("thresholdHint").textContent=vote?`買いと売りの差がこの点数より小さいと「互角」、${STRONG_DIFF}点以上で「強い」と出します。時間足の「重み」は大きいほど判定に効き、項目の「比重」は同じ時間足の中での大きさです。`:"この点数以上で「達成」と判定します。";
+ const wrap=document.getElementById("editItems");wrap.innerHTML="";
  data.items.forEach((it)=>{if(it.type==="heading")addEditHeading(it);else addEditItem(it)});
- const others=store.lists.filter(l=>l.id!==data.id),sel=document.getElementById("copyListSelect");
+ const others=store.lists.filter(l=>l.id!==data.id&&isVote(l)===vote),sel=document.getElementById("copyListSelect");
  sel.innerHTML='<option value="">複製元のリストを選択…</option>';
  others.forEach(l=>{const o=document.createElement("option");o.value=l.id;o.textContent=l.name||"無題";sel.appendChild(o)});
  document.getElementById("copyListBtn").style.display=others.length?"":"none";
@@ -385,7 +553,7 @@ function copyFromList(id){
  const wrap=document.getElementById("editItems");
  if(wrap.querySelector(".edit-row")&&!confirm(`「${src.name||"無題"}」の内容で現在の項目を置き換えますか？（保存するまで確定しません）`)){sel.value="";return}
  wrap.innerHTML="";
- src.items.forEach(it=>{if(it.type==="heading")addEditHeading({text:it.text,required:it.required});else addEditItem({text:it.text,points:it.points,checked:false})});
+ src.items.forEach(it=>{if(it.type==="heading")addEditHeading({text:it.text,required:it.required,weight:it.weight});else addEditItem({text:it.text,points:it.points,checked:false})});
  document.getElementById("thresholdInput").value=src.threshold;
  renderColorPalette(src.color||TAB_COLORS[0]);
  sel.value="";toggleCopySelect(false)
@@ -395,7 +563,7 @@ function attachDrag(row,wrap){
  handle.addEventListener("pointerdown",e=>{
   if(e.pointerType==="mouse"&&e.button!==0)return;
   e.preventDefault();
-  const modal=document.querySelector(".modal"),pid=e.pointerId,sy=e.clientY;
+  const modal=document.getElementById("editModal"),pid=e.pointerId,sy=e.clientY;
   const rows=[...wrap.querySelectorAll(".edit-row")],from=rows.indexOf(row);
   const mr=modal.getBoundingClientRect(),startScroll=modal.scrollTop;
   const tops=rows.map(r=>r.getBoundingClientRect().top-mr.top+modal.scrollTop),heights=rows.map(r=>r.offsetHeight);
@@ -444,15 +612,15 @@ function attachDrag(row,wrap){
 }
 function addEditItem(it={text:"新しい条件",points:1,checked:false}){
  const wrap=document.getElementById("editItems"),row=document.createElement("div");row.className="edit-row";row.dataset.kind="item";
- row.innerHTML=`<span class="drag-handle">⠿</span><input class="etext" type="text"><button class="icon" type="button">削除</button>`;
- row.querySelector(".etext").value=it.text;
+ row.innerHTML=`<span class="drag-handle">⠿</span><input class="etext" type="text"><label class="ewt-label">比重<input class="ewt" type="number" min="0" step="1"></label><button class="icon" type="button">削除</button>`;
+ row.querySelector(".etext").value=it.text;row.querySelector(".ewt").value=itemPoints(it);row.dataset.vote=it.vote||"";
  row.querySelector("button").onclick=()=>row.remove();
  attachDrag(row,wrap);wrap.appendChild(row)
 }
 function addEditHeading(it={text:"新しいジャンル"}){
  const wrap=document.getElementById("editItems"),row=document.createElement("div");row.className="edit-row heading-row";row.dataset.kind="heading";
- row.innerHTML=`<span class="drag-handle">⠿</span><input class="etext" type="text" placeholder="ジャンル名"><label class="req-label"><input class="ereq" type="checkbox">必須</label><button class="icon" type="button">削除</button>`;
- row.querySelector(".etext").value=it.text;row.querySelector(".ereq").checked=!!it.required;
+ row.innerHTML=`<span class="drag-handle">⠿</span><input class="etext" type="text" placeholder="ジャンル名"><label class="req-label"><input class="ereq" type="checkbox">必須</label><label class="ewt-label">重み<input class="ewt" type="number" min="0" step="1"></label><button class="icon" type="button">削除</button>`;
+ row.querySelector(".etext").value=it.text;row.querySelector(".ereq").checked=!!it.required;row.querySelector(".ewt").value=it.weight===undefined?10:it.weight;
  row.querySelector("button").onclick=()=>row.remove();
  attachDrag(row,wrap);wrap.appendChild(row)
 }
@@ -462,14 +630,14 @@ function saveSettings(){
  const rows=[...document.querySelectorAll(".edit-row")],items=[];
  rows.forEach((r)=>{
   const text=r.querySelector(".etext").value.trim();if(!text)return;
-  if(r.dataset.kind==="heading"){const h={type:"heading",text};if(r.querySelector(".ereq").checked)h.required=true;items.push(h);return}
-  items.push({text,points:1,checked:false})
+  if(r.dataset.kind==="heading"){const h={type:"heading",text};if(r.querySelector(".ereq").checked)h.required=true;if(isVote(data))h.weight=Math.max(0,Number(r.querySelector(".ewt").value)||0);items.push(h);return}
+  items.push(isVote(data)?{text,points:Math.max(0,Number(r.querySelector(".ewt").value)||0),vote:r.dataset.vote||null}:{text,points:1,checked:false})
  });
  const old=data.items.filter(x=>x.type!=="heading");
- items.forEach(x=>{if(x.type==="heading")return;const same=old.find(o=>o.text===x.text);if(same)x.checked=same.checked});
+ items.forEach(x=>{if(x.type==="heading"||isVote(data))return;const same=old.find(o=>o.text===x.text);if(same)x.checked=same.checked});
  data.name=document.getElementById("listNameInput").value.trim()||"無題";
  data.color=selectedColor;
- data.threshold=Math.max(0,Number(document.getElementById("thresholdInput").value)||0);
+ data.threshold=Math.max(isVote(data)?1:0,Number(document.getElementById("thresholdInput").value)||0);
  data.items=items;
  save();closeSettings();render()
 }
@@ -477,7 +645,7 @@ function closeSettings(){document.getElementById("modalBg").classList.remove("op
 document.getElementById("modalBg").addEventListener("click",e=>{if(e.target.id==="modalBg")closeSettings()});
 function updateItemCount(){
  const n=[...document.querySelectorAll("#editItems .edit-row:not(.heading-row)")].filter(r=>r.querySelector(".etext").value.trim()).length;
- document.getElementById("itemCountHint").textContent=`/ ${n} 項目中`
+ document.getElementById("itemCountHint").textContent=isVote(data)?"点":`/ ${n} 項目中`
 }
 {const ei=document.getElementById("editItems");new MutationObserver(updateItemCount).observe(ei,{childList:true});ei.addEventListener("input",updateItemCount)}
 function toggleMenu(){document.getElementById("settingsMenu").classList.toggle("open")}
@@ -515,12 +683,13 @@ function importData(event){
    const parsed=JSON.parse(reader.result);
    if(parsed&&Array.isArray(parsed.lists)&&parsed.lists.length){
     if(!confirm("これは全リストのバックアップファイルです。現在のすべてのリストを置き換えて読み込みますか？"))throw new Error("cancelled");
-    store=parsed;
+    store=parsed;store.voteSeeded=true;store.lists.forEach(migrateVote);
     if(!store.activeId||!store.lists.find(l=>l.id===store.activeId))store.activeId=store.lists[0].id;
    }else if(parsed&&Array.isArray(parsed.items)){
     // 単一リスト形式のインポートは、現在表示中のリストの中身を上書き
     data.threshold=parsed.threshold||0;
     data.items=parsed.items;
+    if(isVote(parsed)){data.kind="vote";data.ver=parsed.ver;migrateVote(data)}else{delete data.kind;delete data.ver}
     if(parsed.name)data.name=parsed.name;
     if(parsed.color)data.color=parsed.color;
    }else{
